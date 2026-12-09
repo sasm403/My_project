@@ -303,11 +303,13 @@ function stop() { try { vapi && vapi.stop(); } catch (e) {} }
 function cleanup() {
   clearInterval(timer); timer = null;
   callActive = false; speaking = false; vol = 0; muted = false;
+  try { vapi && vapi.stop(); } catch (e) {}
   $("orb").classList.remove("live");
   $("endBtn").disabled = true; $("muteBtn").disabled = true;
   $("muteBtn").textContent = "كتم الميكروفون";
   refresh();
 }
+window.addEventListener("beforeunload", cleanup);
 
 function finish() {
   const dur = secs;
