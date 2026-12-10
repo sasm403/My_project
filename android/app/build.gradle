@@ -16,8 +16,21 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        voxa {
+            storeFile file("voxa-signing.p12")
+            storeType "PKCS12"
+            storePassword "voxa2026"
+            keyAlias "voxa"
+            keyPassword "voxa2026"
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.voxa
+        }
         release {
+            signingConfig signingConfigs.voxa
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
