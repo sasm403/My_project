@@ -1,0 +1,8 @@
+{
+  "appId": "sa.edu.kfhs.voxa",
+  "appName": "Voxa",
+  "webDir": "netlify-site",
+  "server": {
+    "androidScheme": "https"
+  }
+}
