@@ -286,12 +286,20 @@ async function start() {
   vapi.on("speech-end", () => { speaking = false; if (callActive) setStatus("دورك. تحدّث الآن"); });
   vapi.on("volume-level", v => { vol = v; });
   vapi.on("message", onMessage);
-  vapi.on("error", e => { console.error(e); setStatus("حدث خطأ في المكالمة. تحقق من الميكروفون والاتصال"); cleanup(); });
+  vapi.on("error", e => {
+    console.error("Vapi error event:", e);
+    const msg = (e && (e.message || e.error || JSON.stringify(e))) || "خطأ غير معروف";
+    setStatus("خطأ في المكالمة: " + msg);
+    cleanup();
+  });
   setStatus("جارٍ الاتصال…"); $("startBtn").disabled = true; $("orb").disabled = true;
   try {
     await vapi.start(ASSISTANT_ID, { assistantOverrides: { recordingEnabled: false, maxDurationSeconds: MAX_SECONDS } });
   } catch (e) {
-    console.error(e); setStatus("تعذّر بدء المكالمة. تأكد من إذن الميكروفون"); cleanup();
+    console.error("Vapi start exception:", e);
+    const msg = (e && (e.message || e.error || JSON.stringify(e))) || "فشل الاتصال بالميكروفون أو الشبكة";
+    setStatus("تعذّر بدء المكالمة: " + msg);
+    cleanup();
   }
 }
 function tick() {
