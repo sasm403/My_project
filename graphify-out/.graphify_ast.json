@@ -1,0 +1,17 @@
+{
+  "nodes": [],
+  "edges": [],
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "failed_sources": [
+    "/public/my-project/auto-claude.sh",
+    "/public/my-project/netlify-site/convert.py",
+    "/public/my-project/netlify-site/make_icons.js",
+    "/public/my-project/netlify-site/make_pillow_icons.py",
+    "/public/my-project/netlify-site/manifest.json",
+    "/public/my-project/netlify-site/sw.js",
+    "/public/my-project/run-claude.sh"
+  ],
+  "skipped_sources": [],
+  "extracted_sources": []
+}

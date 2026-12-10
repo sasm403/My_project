@@ -1,0 +1,60 @@
+{
+  "nodes": [
+    {
+      "id": "project_voxa",
+      "type": "project",
+      "description": "Voxa - English Conversation Tutor application designed for King Faisal Secondary School in Makkah.",
+      "source_location": "/public/my-project/netlify-site/index.html"
+    },
+    {
+      "id": "config_claude_md",
+      "type": "configuration",
+      "description": "Project configuration and instructions in CLAUDE.md requiring git pull and commit reminders.",
+      "source_location": "/public/my-project/CLAUDE.md"
+    },
+    {
+      "id": "graphify_report",
+      "type": "report",
+      "description": "Graphify analysis report describing the project structure and Voxa components.",
+      "source_location": "/public/my-project/graphify-report.md"
+    },
+    {
+      "id": "frontend_interface",
+      "type": "interface",
+      "description": "Standalone HTML/JS frontend interface for voice conversation with the Voxa AI tutor using Vapi Web SDK.",
+      "source_location": "/public/my-project/netlify-site/index.html"
+    }
+  ],
+  "edges": [
+    {
+      "source": "config_claude_md",
+      "target": "project_voxa",
+      "relation": "governs",
+      "description": "Defines development guidelines and maintenance rules for the repository.",
+      "confidence": 1.0,
+      "provenance": "CLAUDE.md analysis"
+    },
+    {
+      "source": "graphify_report",
+      "target": "project_voxa",
+      "relation": "documents",
+      "description": "Outlines project structure, standalone files, and Android application associations.",
+      "confidence": 1.0,
+      "provenance": "graphify-report.md analysis"
+    },
+    {
+      "source": "frontend_interface",
+      "target": "project_voxa",
+      "relation": "implements",
+      "description": "Provides the user-facing interface, audio waveform visualization, conversation log, and feedback system.",
+      "confidence": 1.0,
+      "provenance": "netlify-site/index.html analysis"
+    }
+  ],
+  "hyperedges": [],
+  "coverage": {
+    "/public/my-project/CLAUDE.md": 5,
+    "/public/my-project/graphify-report.md": 15,
+    "/public/my-project/netlify-site/index.html": 380
+  }
+}
