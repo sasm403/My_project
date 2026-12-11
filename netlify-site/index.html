@@ -186,6 +186,7 @@ footer img{height:64px;width:auto;border-radius:10px;background:#fff;padding:4px
 </div>
 
 <script type="module">
+
 // --- VOXA DIAGNOSTIC INSTRUMENTATION ---
 window.voxaLog = function(msg) {
   try {
@@ -243,8 +244,26 @@ const SDK_URL = "https://cdn.jsdelivr.net/npm/@vapi-ai/web@2.3.10/+esm";
 
 const $ = id => document.getElementById(id);
 const configured = !PUBLIC_KEY.startsWith("YOUR_");
-let Vapi = null;
-try { Vapi = (await import(SDK_URL)).default; } catch (e) { console.error("Vapi SDK failed to load", e); }
+function getVapiConstructor(v) {
+  if (typeof v === 'function') return v;
+  if (v && typeof v.default === 'function') return v.default;
+  if (v && typeof v.Vapi === 'function') return v.Vapi;
+  if (v && v.default && typeof v.default.default === 'function') return v.default.default;
+  if (v && v.default && typeof v.default.Vapi === 'function') return v.default.Vapi;
+  return null;
+}
+
+let VapiCtor = null;
+try {
+  const mod = await import(SDK_URL);
+  window.voxaLog("Vapi SDK import resolved. Keys: " + Object.keys(mod));
+  VapiCtor = getVapiConstructor(mod);
+  if (!VapiCtor) {
+    window.voxaLog("WARNING: VapiCtor is null. Full mod: " + JSON.stringify(mod));
+  }
+} catch (e) {
+  window.voxaLog("Vapi SDK import failed: " + e.message);
+}
 
 let vapi = null, timer = null, secs = 0, userTurns = 0, aiTurns = 0;
 window.voxaLog("2. فحص مكتبة الصوت والمفاتيح | typeof Vapi: " + (typeof Vapi) + " | PUBLIC_KEY len: " + (typeof PUBLIC_KEY !== "undefined" ? PUBLIC_KEY.length : "undefined") + " | ASSISTANT_ID len: " + (typeof ASSISTANT_ID !== "undefined" ? ASSISTANT_ID.length : "undefined"));
@@ -257,16 +276,51 @@ refresh();
 function setStatus(t) { $("status").textContent = t; }
 function fmt(s) { return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
 function refresh() {
-  const ready = configured && !!Vapi && !callActive;
+  const ready = configured && !!VapiCtor && !callActive;
   $("startBtn").disabled = !ready;
   $("orb").disabled = !ready && !callActive;
   $("orb").setAttribute("aria-label", callActive ? "أنهِ المكالمة" : "ابدأ المكالمة");
   if (!configured) setStatus("أضف المفتاح العام أولًا");
-  else if (!Vapi) setStatus("تعذّر تحميل مكتبة الصوت. تحقق من اتصال الإنترنت");
+  else if (!VapiCtor) setStatus("تعذّر تحميل مكتبة الصوت. تحقق من اتصال الإنترنت");
   
   else if (!callActive) setStatus("جاهز. اضغط زر الميكروفون للبدء");
 }
 
+
+let selectedTopic = null;
+document.querySelectorAll(".starter-chip").forEach(btn => {
+  btn.onclick = () => {
+    const topic = btn.getAttribute("data-topic");
+    if (selectedTopic === topic) {
+      selectedTopic = null;
+      btn.style.background = "#fff";
+      btn.style.color = "var(--ink)";
+      btn.style.borderColor = "var(--bd)";
+    } else {
+      document.querySelectorAll(".starter-chip").forEach(b => {
+        b.style.background = "#fff"; b.style.color = "var(--ink)"; b.style.borderColor = "var(--bd)";
+      });
+      selectedTopic = topic;
+      btn.style.background = "var(--purple)"; btn.style.color = "#fff"; btn.style.borderColor = "var(--purple)";
+      window.voxaLog("Selected conversation topic: " + topic);
+    }
+  };
+});
+
+function countWords(text) {
+  if (!text) return 0;
+  const matches = text.match(/\b[a-zA-Z]+\b/g);
+  return matches ? matches.length : 0;
+}
+
+let totalStudentWords = 0;
+
+function updateWordCounter() {
+  const el = $("wordCount");
+  if (el) el.textContent = totalStudentWords + " كلمة";
+  const sWords = $("sWords");
+  if (sWords) sWords.textContent = totalStudentWords + " كلمة";
+}
 
 let wakeLockObj = null;
 function updateLogButtons() {
@@ -278,12 +332,15 @@ function updateLogButtons() {
 
 function getLogText() {
   const bubbles = document.querySelectorAll("#log .bubble");
-  if (!bubbles.length) return "";
-  return Array.from(bubbles).map(b => {
-    const role = b.classList.contains("user") ? "User" : "Voxa";
+  const durStr = $("sDur")?.textContent || fmt(secs);
+  const header = "مدة الجلسة: " + durStr + " | عدد الكلمات الإنجليزية: " + totalStudentWords + " كلمة\n----------------------------------------\n";
+  if (!bubbles.length) return header + "(لا توجد رسائل)";
+  const body = Array.from(bubbles).map(b => {
+    const role = b.classList.contains("user") ? "Student" : "Voxa";
     const text = b.querySelector("div:last-child")?.textContent || "";
     return role + ": " + text;
   }).join("\n");
+  return header + body;
 }
 
 async function shareLog() {
@@ -319,6 +376,10 @@ function bubble(role, text) {
   const p = document.createElement("div"); p.textContent = text;
   d.append(s, p); log.appendChild(d); log.scrollTop = log.scrollHeight;
   $("turns").textContent = (userTurns + aiTurns) + " رسالة";
+  if (role === "user") {
+    totalStudentWords += countWords(text);
+    updateWordCounter();
+  }
   updateLogButtons();
 }
 
@@ -364,7 +425,7 @@ function onMessage(m) {
 }
 
 function reset() {
-  secs = 0; userTurns = 0; aiTurns = 0; feedback = []; seen.clear();
+  secs = 0; userTurns = 0; aiTurns = 0; totalStudentWords = 0; updateWordCounter(); feedback = []; seen.clear();
   $("log").innerHTML = '<div class="empty">ستظهر المحادثة هنا أثناء المكالمة</div>';
   $("fbList").innerHTML = ""; $("fbCount").textContent = "0 تصحيح";
   $("turns").textContent = "0 رسالة"; $("care").style.display = "none";
@@ -373,11 +434,23 @@ function reset() {
   if (cd) { cd.textContent = fmt(MAX_SECONDS); cd.style.color = "inherit"; cd.style.fontWeight = "normal"; }
   updateLogButtons();
 }
+let isConnecting = false;
+
 async function start() {
-  if (callActive || !Vapi) { window.voxaLog("start() aborted: callActive=" + callActive + ", Vapi=" + !!Vapi); return; }
+  if (callActive || isConnecting) {
+    window.voxaLog("start() aborted: callActive=" + callActive + ", isConnecting=" + isConnecting);
+    return;
+  }
+  if (!VapiCtor) {
+    window.voxaLog("start() aborted: VapiCtor is null.");
+    setStatus("تعذّر تحميل مكتبة الصوت. تحقق من اتصال الإنترنت");
+    return;
+  }
+  isConnecting = true;
   window.voxaLog("start() invoked. بدء عملية الاتصال...");
   reset();
-window.voxaLog("5. طلب إذن الميكروفون | mediaDevices support: " + !!navigator.mediaDevices?.getUserMedia);
+
+  window.voxaLog("5. طلب إذن الميكروفون | mediaDevices support: " + !!navigator.mediaDevices?.getUserMedia);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     window.voxaLog("5. نجح طلب إذن الميكروفون مؤقتاً. مسارات الصوت: " + stream.getAudioTracks().length);
@@ -385,25 +458,23 @@ window.voxaLog("5. طلب إذن الميكروفون | mediaDevices support: " 
   } catch (micErr) {
     window.voxaLog("5. فشل طلب إذن الميكروفون: " + micErr.name + ": " + micErr.message);
   }
-  vapi = new Vapi(PUBLIC_KEY);
-vapi.on("call-start", () => {
-    window.voxaLog("VAPICALL: call-start event fired!");
-  });
-  vapi.on("speech-start", () => {
-    window.voxaLog("VAPICALL: speech-start event fired!");
-  });
-  vapi.on("call-end", () => {
-    window.voxaLog("VAPICALL: call-end event fired!");
-  });
-  vapi.on("error", e => {
-    window.voxaLog("VAPICALL ERROR event: " + JSON.stringify(e));
-  });
+
+  try {
+    vapi = new VapiCtor(PUBLIC_KEY);
+  } catch (ctorErr) {
+    window.voxaLog("Failed to instantiate Vapi: " + ctorErr.message);
+    setStatus("لا يمكن الاتصال: فشل إنشاء كائن الصوت " + ctorErr.message);
+    isConnecting = false;
+    refresh();
+    return;
+  }
+
   vapi.on("call-start", () => {
-    callActive = true; setStatus("المكالمة جارية. تحدّث بالإنجليزية");
+    callActive = true; isConnecting = false; setStatus("المكالمة جارية. تحدّث بالإنجليزية");
     $("orb").classList.add("live"); $("endBtn").disabled = false; $("muteBtn").disabled = false;
     timer = setInterval(tick, 1000); refresh();
   });
-  vapi.on("call-end", () => finish());
+  vapi.on("call-end", () => { isConnecting = false; finish(); });
   vapi.on("speech-start", () => { speaking = true; setStatus("Voxa تتحدث…"); });
   vapi.on("speech-end", () => { speaking = false; if (callActive) setStatus("دورك. تحدّث الآن"); });
   vapi.on("volume-level", v => { vol = v; });
@@ -411,21 +482,40 @@ vapi.on("call-start", () => {
   vapi.on("error", e => {
     console.error("Vapi error event:", e);
     const msg = (e && (e.message || e.error || JSON.stringify(e))) || "خطأ غير معروف";
+    isConnecting = false;
     setStatus("لا يمكن الاتصال: " + msg);
     cleanup();
   });
+
+  window.voxaLog("VAPICALL ERROR event setup complete.");
   setStatus("جارٍ الاتصال…"); $("startBtn").disabled = true; $("orb").disabled = true;
+
   try {
     if (navigator.wakeLock) {
       wakeLockObj = await navigator.wakeLock.request("screen");
     }
   } catch(e){}
+
   try {
-    window.voxaLog("6. إرسال طلب الاتصال vapi.start مع assistantId: " + ASSISTANT_ID);
-    await vapi.start(ASSISTANT_ID, { assistantOverrides: { recordingEnabled: false, maxDurationSeconds: MAX_SECONDS } });
+    let firstMsg = "";
+    if (selectedTopic === "self") firstMsg = "Hello! Let us practice introducing ourselves in English. Can you tell me your name and where you are from?";
+    else if (selectedTopic === "hobbies") firstMsg = "Hello! Let us talk about our hobbies and free time in English. What do you like to do for fun?";
+    else if (selectedTopic === "school") firstMsg = "Hello! Let us talk about school life in English. What is your favorite subject and why?";
+    else if (selectedTopic === "future") firstMsg = "Hello! Let us talk about future plans in English. What would you like to do when you finish your studies?";
+
+    const options = {
+      assistantOverrides: {
+        recordingEnabled: false,
+        maxDurationSeconds: MAX_SECONDS,
+        ...(firstMsg ? { firstMessage: firstMsg } : {})
+      }
+    };
+    window.voxaLog("6. إرسال طلب الاتصال vapi.start مع assistantId: " + ASSISTANT_ID + (firstMsg ? " (Topic: " + selectedTopic + ")" : ""));
+    await vapi.start(ASSISTANT_ID, options);
   } catch (e) {
     console.error("Vapi start exception:", e);
     const msg = (e && (e.message || e.error || JSON.stringify(e))) || "فشل الاتصال بالميكروفون أو الشبكة";
+    isConnecting = false;
     setStatus("لا يمكن الاتصال: " + msg);
     cleanup();
   }
@@ -482,14 +572,20 @@ function finish() {
 $("closeBtn").onclick = () => $("modal").classList.remove("show");
 $("saveBtn").onclick = () => {
   const code = ($("code").value || "n/a").replace(/[^\w-]/g, "").slice(0, 12);
+  const durStr = $("sDur")?.textContent || fmt(secs);
   const lines = [
     "Voxa session report",
     "Student code: " + code,
-    "Duration: " + $("sDur").textContent,
+    "Duration (مدة الجلسة): " + durStr,
+    "Student Word Count (عدد الكلمات): " + totalStudentWords + " كلمة",
     "Student messages: " + userTurns,
     "Tutor messages: " + aiTurns,
     "Logged corrections: " + feedback.length,
     "",
+    "--- Transcript ---",
+    getLogText(),
+    "",
+    "--- Corrections ---",
     ...feedback.map(f => f.original + " -> " + f.correction + " [" + f.category + "]")
   ].join("\n");
   const a = document.createElement("a");
@@ -550,6 +646,30 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }, true);
 });
+
+
+const qrBtn = $("qrBtn");
+const qrModal = $("qrModal");
+const closeQrBtn = $("closeQrBtn");
+const copyLinkBtn = $("copyLinkBtn");
+
+if (qrBtn && qrModal) {
+  qrBtn.onclick = () => qrModal.classList.add("show");
+}
+if (closeQrBtn && qrModal) {
+  closeQrBtn.onclick = () => qrModal.classList.remove("show");
+}
+if (copyLinkBtn) {
+  copyLinkBtn.onclick = async () => {
+    const url = "https://voxa-ai-speak.netlify.app";
+    try {
+      await navigator.clipboard.writeText(url);
+      alert("تم نسخ رابط التطبيق بنجاح!");
+    } catch(e) {
+      alert(url);
+    }
+  };
+}
 </script>
 </body>
 </html>
