@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voxa-v14';
+const CACHE_NAME = 'voxa-v15';
 const ASSETS = [
   '/',
   '/index.html',
