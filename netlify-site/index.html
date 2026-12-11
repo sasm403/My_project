@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://*.vapi.ai https://*.daily.co; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net https://esm.sh https://unpkg.com https://*.vapi.ai https://api.vapi.ai https://*.daily.co; connect-src 'self' blob: data: https://api.vapi.ai https://*.vapi.ai wss://*.vapi.ai https://*.daily.co wss://*.daily.co https://cdn.jsdelivr.net https://esm.sh https://unpkg.com https://*.ingest.sentry.io; media-src 'self' blob: data: mediastream: https://*.daily.co https://*.vapi.ai; worker-src 'self' blob:; child-src 'self' blob: https://*.daily.co; frame-src 'self' https://*.daily.co https://*.vapi.ai; img-src 'self' data: blob: https://api.qrserver.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Voxa · مدرّب المحادثة الإنجليزية · ثانوية الملك فيصل بمكة المكرمة</title>
@@ -209,13 +208,6 @@ window.onerror = function(msg, url, line, col, error) {
   window.voxaLog("CRASH (onerror): " + msg + " at " + url + ":" + line + ":" + col + (error && error.stack ? " \n" + error.stack : ""));
 };
 
-
-document.addEventListener("securitypolicyviolation", e => {
-  if (window.voxaLog) {
-    window.voxaLog("CSP BLOCKED: " + e.violatedDirective + " -> " + e.blockedURI);
-  }
-});
-
 window.onunhandledrejection = function(event) {
   window.voxaLog("CRASH (unhandledrejection): " + (event.reason && event.reason.message ? event.reason.message : event.reason));
 };
@@ -238,37 +230,6 @@ window.addEventListener("DOMContentLoaded", () => {
     };
   }
 });
-
-
-// (2) Lightweight window.fetch wrapper for vapi.ai / daily requests
-const originalFetch = window.fetch;
-window.fetch = async function(...args) {
-  const urlArg = args[0];
-  const urlStr = typeof urlArg === "string" ? urlArg : (urlArg && urlArg.url ? urlArg.url : String(urlArg));
-  const isVapiOrDaily = urlStr && (urlStr.includes("vapi.ai") || urlStr.includes("daily"));
-  if (isVapiOrDaily) {
-    window.voxaLog("FETCH REQ: " + (args[1]?.method || "GET") + " " + urlStr);
-  }
-  try {
-    const response = await originalFetch.apply(this, args);
-    if (isVapiOrDaily) {
-      let clone = response.clone();
-      clone.text().then(text => {
-        let snippet = text.trim();
-        if (snippet.length > 200) snippet = snippet.substring(0, 200) + "...";
-        window.voxaLog("FETCH RESP [" + response.status + " " + response.statusText + "] " + urlStr + " => " + snippet);
-      }).catch(err => {
-        window.voxaLog("FETCH RESP [" + response.status + "] " + urlStr + " (body unreadable: " + err.message + ")");
-      });
-    }
-    return response;
-  } catch (fetchErr) {
-    if (isVapiOrDaily) {
-      window.voxaLog("FETCH ERR " + urlStr + " => " + fetchErr.message);
-    }
-    throw fetchErr;
-  }
-};
 
 window.voxaLog("1. بدء تحميل السكربت | href: " + window.location.href + " | isSecureContext: " + window.isSecureContext);
 
@@ -489,9 +450,17 @@ async function start() {
   window.voxaLog("start() invoked. بدء عملية الاتصال...");
   reset();
 
+  window.voxaLog("5. طلب إذن الميكروفون | mediaDevices support: " + !!navigator.mediaDevices?.getUserMedia);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    window.voxaLog("5. نجح طلب إذن الميكروفون مؤقتاً. مسارات الصوت: " + stream.getAudioTracks().length);
+    stream.getTracks().forEach(t => t.stop());
+  } catch (micErr) {
+    window.voxaLog("5. فشل طلب إذن الميكروفون: " + micErr.name + ": " + micErr.message);
+  }
+
   try {
     vapi = new VapiCtor(PUBLIC_KEY);
-    window.voxaLog("Vapi instantiated successfully.");
   } catch (ctorErr) {
     window.voxaLog("Failed to instantiate Vapi: " + ctorErr.message);
     setStatus("لا يمكن الاتصال: فشل إنشاء كائن الصوت " + ctorErr.message);
@@ -501,32 +470,16 @@ async function start() {
   }
 
   vapi.on("call-start", () => {
-    window.voxaLog("Vapi event: call-start");
     callActive = true; isConnecting = false; setStatus("المكالمة جارية. تحدّث بالإنجليزية");
     $("orb").classList.add("live"); $("endBtn").disabled = false; $("muteBtn").disabled = false;
     timer = setInterval(tick, 1000); refresh();
   });
-  vapi.on("call-end", () => {
-    window.voxaLog("Vapi event: call-end");
-    isConnecting = false; finish();
-  });
-  vapi.on("speech-start", () => {
-    window.voxaLog("Vapi event: speech-start");
-    speaking = true; setStatus("Voxa تتحدث…");
-  });
-  vapi.on("speech-end", () => {
-    window.voxaLog("Vapi event: speech-end");
-    speaking = false; if (callActive) setStatus("دورك. تحدّث الآن");
-  });
-  vapi.on("volume-level", v => {
-    vol = v;
-  });
-  vapi.on("message", m => {
-    window.voxaLog("Vapi event: message: " + JSON.stringify(m).substring(0, 100));
-    onMessage(m);
-  });
+  vapi.on("call-end", () => { isConnecting = false; finish(); });
+  vapi.on("speech-start", () => { speaking = true; setStatus("Voxa تتحدث…"); });
+  vapi.on("speech-end", () => { speaking = false; if (callActive) setStatus("دورك. تحدّث الآن"); });
+  vapi.on("volume-level", v => { vol = v; });
+  vapi.on("message", onMessage);
   vapi.on("error", e => {
-    window.voxaLog("Vapi event: error: " + (e && (e.message || e.error || JSON.stringify(e))));
     console.error("Vapi error event:", e);
     const msg = (e && (e.message || e.error || JSON.stringify(e))) || "خطأ غير معروف";
     isConnecting = false;
@@ -534,7 +487,7 @@ async function start() {
     cleanup();
   });
 
-  window.voxaLog("Vapi event listeners setup complete.");
+  window.voxaLog("VAPICALL ERROR event setup complete.");
   setStatus("جارٍ الاتصال…"); $("startBtn").disabled = true; $("orb").disabled = true;
 
   try {
@@ -550,24 +503,16 @@ async function start() {
     else if (selectedTopic === "school") firstMsg = "Hello! Let us talk about school life in English. What is your favorite subject and why?";
     else if (selectedTopic === "future") firstMsg = "Hello! Let us talk about future plans in English. What would you like to do when you finish your studies?";
 
-    window.voxaLog("6. إرسال طلب الاتصال vapi.start مع assistantId: " + ASSISTANT_ID + (firstMsg ? " (Topic: " + selectedTopic + ", firstMessage: " + firstMsg + ")" : " (No topic chip selected)"));
-
-    let resStart;
-    if (selectedTopic) {
-      const options = {
-        assistantOverrides: {
-          recordingEnabled: false,
-          maxDurationSeconds: MAX_SECONDS,
-          firstMessage: firstMsg
-        }
-      };
-      resStart = await vapi.start(ASSISTANT_ID, options);
-    } else {
-      resStart = await vapi.start(ASSISTANT_ID);
-    }
-    window.voxaLog("vapi.start resolved result: " + JSON.stringify(resStart));
+    const options = {
+      assistantOverrides: {
+        recordingEnabled: false,
+        maxDurationSeconds: MAX_SECONDS,
+        ...(firstMsg ? { firstMessage: firstMsg } : {})
+      }
+    };
+    window.voxaLog("6. إرسال طلب الاتصال vapi.start مع assistantId: " + ASSISTANT_ID + (firstMsg ? " (Topic: " + selectedTopic + ")" : ""));
+    await vapi.start(ASSISTANT_ID, options);
   } catch (e) {
-    window.voxaLog("vapi.start caught error: " + (e && (e.message || e.error || JSON.stringify(e))));
     console.error("Vapi start exception:", e);
     const msg = (e && (e.message || e.error || JSON.stringify(e))) || "فشل الاتصال بالميكروفون أو الشبكة";
     isConnecting = false;
