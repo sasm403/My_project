@@ -174,6 +174,7 @@ footer img{height:64px;width:auto;border-radius:10px;background:#fff;padding:4px
 </div>
 
 <script type="module">
+
 /* ===== الإعدادات: عدّلها قبل النشر ===== */
 const PUBLIC_KEY = "b8a17e3e-1898-46f5-8545-16299eff600d";                 // المفتاح العام فقط
 const ASSISTANT_ID = "428c67e0-bf9f-494e-b099-d9fbdd5ed578";
@@ -329,7 +330,7 @@ async function start() {
   vapi.on("error", e => {
     console.error("Vapi error event:", e);
     const msg = (e && (e.message || e.error || JSON.stringify(e))) || "خطأ غير معروف";
-    setStatus("خطأ في المكالمة: " + msg);
+    setStatus("لا يمكن الاتصال: " + msg);
     cleanup();
   });
   setStatus("جارٍ الاتصال…"); $("startBtn").disabled = true; $("orb").disabled = true;
@@ -343,7 +344,7 @@ async function start() {
   } catch (e) {
     console.error("Vapi start exception:", e);
     const msg = (e && (e.message || e.error || JSON.stringify(e))) || "فشل الاتصال بالميكروفون أو الشبكة";
-    setStatus("تعذّر بدء المكالمة: " + msg);
+    setStatus("لا يمكن الاتصال: " + msg);
     cleanup();
   }
 }
@@ -442,17 +443,9 @@ function draw(t) {
     cx.fillRect(i * gap + gap * 0.25, (h - bh) / 2, gap * 0.5, bh);
   }
   requestAnimationFrame(draw);
-// Auto-hide APK download button if inside Capacitor native app or standalone PWA
-window.addEventListener("DOMContentLoaded", () => {
-  const isCapacitor = window.Capacitor || (window.isSecureContext && window.location.protocol === "capacitor:");
-  const isPWA = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
-  if (isCapacitor || isPWA) {
-    const panel = $("apkPanel");
-    if (panel) panel.style.display = "none";
-  }
-});
 }
 requestAnimationFrame(draw);
+
 // Auto-hide APK download button if inside Capacitor native app or standalone PWA
 window.addEventListener("DOMContentLoaded", () => {
   const isCapacitor = window.Capacitor || (window.isSecureContext && window.location.protocol === "capacitor:");
