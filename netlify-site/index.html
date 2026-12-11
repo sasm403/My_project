@@ -196,16 +196,16 @@ refresh();
 function setStatus(t) { $("status").textContent = t; }
 function fmt(s) { return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
 function refresh() {
-  const ready = configured && !!Vapi && $("consent").checked && !callActive;
+  const ready = configured && !!Vapi && !callActive;
   $("startBtn").disabled = !ready;
   $("orb").disabled = !ready && !callActive;
   $("orb").setAttribute("aria-label", callActive ? "أنهِ المكالمة" : "ابدأ المكالمة");
   if (!configured) setStatus("أضف المفتاح العام أولًا");
   else if (!Vapi) setStatus("تعذّر تحميل مكتبة الصوت. تحقق من اتصال الإنترنت");
-  else if (!$("consent").checked && !callActive) setStatus("أكّد الموافقة لتفعيل الزر");
+  
   else if (!callActive) setStatus("جاهز. اضغط زر الميكروفون للبدء");
 }
-$("consent").onchange = refresh;
+
 
 let wakeLockObj = null;
 function updateLogButtons() {
