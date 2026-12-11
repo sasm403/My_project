@@ -208,6 +208,13 @@ window.onerror = function(msg, url, line, col, error) {
   window.voxaLog("CRASH (onerror): " + msg + " at " + url + ":" + line + ":" + col + (error && error.stack ? " \n" + error.stack : ""));
 };
 
+
+document.addEventListener("securitypolicyviolation", e => {
+  if (window.voxaLog) {
+    window.voxaLog("CSP BLOCKED: " + e.violatedDirective + " -> " + e.blockedURI);
+  }
+});
+
 window.onunhandledrejection = function(event) {
   window.voxaLog("CRASH (unhandledrejection): " + (event.reason && event.reason.message ? event.reason.message : event.reason));
 };
