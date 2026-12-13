@@ -214,6 +214,10 @@ window.onunhandledrejection = function(event) {
   window.voxaLog("CRASH (unhandledrejection): " + (event.reason && event.reason.message ? event.reason.message : event.reason));
 };
 
+window.addEventListener("securitypolicyviolation", (e) => {
+  window.voxaLog("SECURITYPOLICYVIOLATION: blockedURI=" + e.blockedURI + ", violatedDirective=" + e.violatedDirective + ", originalPolicy=" + e.originalPolicy);
+});
+
 window.addEventListener("DOMContentLoaded", () => {
   const copyBtn = document.getElementById("voxa-copy-log");
   const clearBtn = document.getElementById("voxa-clear-log");
@@ -513,7 +517,16 @@ async function start() {
       }
     };
     window.voxaLog("6. إرسال طلب الاتصال vapi.start مع assistantId: " + ASSISTANT_ID + (firstMsg ? " (Topic: " + selectedTopic + ")" : ""));
-    await vapi.start(ASSISTANT_ID, options);
+    vapi.start(ASSISTANT_ID, options).then(() => {
+      window.voxaLog("vapi.start resolved successfully");
+    }).catch(err => {
+      const errDetails = JSON.stringify(err, Object.getOwnPropertyNames(err));
+      window.voxaLog("vapi.start error: " + errDetails);
+      console.error("vapi.start error:", err);
+      isConnecting = false;
+      setStatus("لا يمكن الاتصال: " + (err?.message || err));
+      cleanup();
+    });
   } catch (e) {
     console.error("Vapi start exception:", e);
     const msg = (e && (e.message || e.error || JSON.stringify(e))) || "فشل الاتصال بالميكروفون أو الشبكة";
